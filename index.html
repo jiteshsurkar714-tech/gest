@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gesture Command Deck</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#070a0b;
+    --panel:#0e1416;
+    --line:#1c2b2c;
+    --cyan:#3fe3c9;
+    --cyan-dim:#1f6e63;
+    --amber:#ffb454;
+    --red:#ff5c5c;
+    --green:#5cffa0;
+    --text:#e7f1ef;
+    --muted:#5f7c79;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse at top, #0d1719 0%, #070a0b 60%);
+    color:var(--text);
+    font-family:'JetBrains Mono', monospace;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:28px 16px 64px;
+  }
+  h1{
+    font-family:'Orbitron', sans-serif;
+    font-weight:900;
+    font-size:clamp(24px,4.5vw,38px);
+    letter-spacing:0.04em;
+    margin:0 0 4px;
+    background:linear-gradient(90deg, var(--cyan), #7fffd4 60%, var(--cyan));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+    text-shadow:0 0 30px rgba(63,227,201,0.25);
+  }
+  .sub{
+    color:var(--muted);
+    font-size:12.5px;
+    margin-bottom:22px;
+    text-align:center;
+    max-width:620px;
+    line-height:1.6;
+  }
+  .sub b{color:var(--amber);}
+
+  .stage{
+    position:relative;
+    width:min(92vw,680px);
+    aspect-ratio:4/3;
+    border-radius:16px;
+    overflow:hidden;
+    border:1px solid var(--line);
+    background:#000;
+    box-shadow:0 0 0 1px rgba(63,227,201,0.05), 0 30px 80px -30px rgba(0,0,0,0.7);
+    transition:filter 0.4s ease;
+  }
+  .stage.blurred{filter:blur(6px) brightness(0.5);}
+
+  video, canvas{
+    position:absolute;
+    top:0;left:0;
+    width:100%;height:100%;
+    transform:scaleX(-1);
+  }
+  #particles{ transform:scaleX(1); z-index:3; pointer-events:none; }
+
+  .scan{
+    position:absolute; inset:0;
+    pointer-events:none;
+    background:repeating-linear-gradient(to bottom, rgba(63,227,201,0.035) 0px, rgba(63,227,201,0.035) 1px, transparent 1px, transparent 3px);
+    mix-blend-mode:screen;
+  }
+  .corner{ position:absolute; width:20px; height:20px; border:2px solid var(--cyan); opacity:0.6; z-index:4;}
+  .tl{top:8px;left:8px;border-right:none;border-bottom:none;}
+  .tr{top:8px;right:8px;border-left:none;border-bottom:none;}
+  .bl{bottom:8px;left:8px;border-right:none;border-top:none;}
+  .br{bottom:8px;right:8px;border-left:none;border-top:none;}
+
+  /* HUD */
+  .hud-top{
+    position:absolute; top:0; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:12px 14px;
+    z-index:5;
+    font-size:11px;
+    letter-spacing:0.05em;
+    pointer-events:none;
+  }
+  .hud-block{
+    background:rgba(7,10,11,0.55);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:6px 10px;
+    backdrop-filter:blur(3px);
+  }
+  .hud-block .k{color:var(--muted); font-size:9px; text-transform:uppercase; letter-spacing:0.08em;}
+  .hud-block .v{color:var(--cyan); font-family:'Orbitron',sans-serif; font-weight:700; font-size:14px;}
+
+  .confidence-ring{ position:relative; width:52px; height:52px; }
+  .confidence-ring svg{ transform:rotate(-90deg); }
+  .confidence-ring .bg{ fill:none; stroke:#1c2b2c; stroke-width:4; }
+  .confidence-ring .fg{ fill:none; stroke:var(--cyan); stroke-width:4; stroke-linecap:round; transition:stroke-dashoffset 0.15s linear; }
+  .confidence-ring .pct{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; color:var(--text); font-family:'Orbitron',sans-serif;
+  }
+
+  .gesture-banner{
+    position:absolute; left:50%; bottom:14px; transform:translateX(-50%);
+    z-index:5;
+    background:rgba(7,10,11,0.65);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:8px 18px;
+    font-size:13px;
+    color:var(--muted);
+    backdrop-filter:blur(3px);
+    transition:all 0.2s ease;
+    text-align:center;
+    max-width:88%;
+  }
+  .gesture-banner.pulse-green{ color:var(--green); border-color:var(--green); box-shadow:0 0 24px rgba(92,255,160,0.35); }
+  .gesture-banner.pulse-red{ color:var(--red); border-color:var(--red); box-shadow:0 0 24px rgba(255,92,92,0.35); }
+  .gesture-banner.pulse-amber{ color:var(--amber); border-color:var(--amber); box-shadow:0 0 24px rgba(255,180,84,0.35); }
+
+  @keyframes flashRed{ 0%{box-shadow:inset 0 0 0 0 rgba(255,92,92,0);} 30%{box-shadow:inset 0 0 60px 10px rgba(255,92,92,0.5);} 100%{box-shadow:inset 0 0 0 0 rgba(255,92,92,0);} }
+  .flash-close{ animation:flashRed 0.5s ease; }
+
+  .start-overlay{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(7,10,11,0.92);
+    z-index:10;
+  }
+  .estop-overlay{
+    position:absolute; inset:0;
+    display:none;
+    flex-direction:column; gap:12px;
+    align-items:center; justify-content:center;
+    background:rgba(20,4,4,0.88);
+    z-index:12;
+    text-align:center;
+  }
+  .estop-overlay.show{ display:flex; }
+  .estop-overlay h2{
+    font-family:'Orbitron',sans-serif; color:var(--red); letter-spacing:0.08em; margin:0;
+    text-shadow:0 0 20px rgba(255,92,92,0.6);
+  }
+
+  button{
+    font-family:'JetBrains Mono', monospace;
+    font-weight:700;
+    font-size:13px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    background:var(--cyan);
+    color:#08201c;
+    border:none;
+    padding:13px 20px;
+    border-radius:8px;
+    cursor:pointer;
+    transition:transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  button.danger{ background:var(--red); color:#2a0808; }
+  button:hover{transform:translateY(-1px); box-shadow:0 8px 20px -8px rgba(63,227,201,0.6);}
+  button:disabled{opacity:0.4; cursor:not-allowed;}
+
+  .panel-row{
+    width:min(92vw,680px);
+    margin-top:16px;
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+  }
+  .stat{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10px 12px;
+    text-align:center;
+  }
+  .stat .label{ font-size:9.5px; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted); margin-bottom:4px;}
+  .stat .value{ font-family:'Orbitron', sans-serif; font-size:18px; font-weight:700; color:var(--text);}
+
+  .gesture-guide{
+    width:min(92vw,680px);
+    margin-top:14px;
+    display:grid;
+    grid-template-columns:repeat(5,1fr);
+    gap:8px;
+  }
+  .gcard{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:10px 6px;
+    text-align:center;
+    font-size:10.5px;
+    color:var(--muted);
+  }
+  .gcard .emoji{ font-size:20px; display:block; margin-bottom:4px; }
+  .gcard b{ display:block; color:var(--text); font-size:11px; margin-bottom:2px;}
+
+  .log{
+    width:min(92vw,680px);
+    margin-top:14px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:12px 16px;
+    font-size:11.5px;
+    color:var(--muted);
+    height:120px;
+    overflow-y:auto;
+  }
+  .log .label{ font-size:10px; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); margin-bottom:8px;}
+  .log-line{margin:2px 0;}
+  .log-line.open{color:var(--cyan);}
+  .log-line.close{color:var(--red);}
+  .log-line.scroll{color:var(--amber);}
+  .log-line.switch{color:var(--green);}
+
+  .sound-toggle{
+    position:absolute; top:10px; right:10px; z-index:6;
+  }
+  .icon-btn{
+    background:rgba(7,10,11,0.6);
+    border:1px solid var(--line);
+    color:var(--muted);
+    border-radius:8px;
+    padding:6px 9px;
+    font-size:12px;
+    cursor:pointer;
+  }
+  .icon-btn.active{ color:var(--cyan); border-color:var(--cyan); }
+</style>
+</head>
+<body>
+
+  <h1>Gesture Command Deck</h1>
+  <p class="sub">Touchless tab control via webcam. <b>Note:</b> for security, any website can only close/scroll/switch tabs it opened itself — not arbitrary browser tabs on your machine. Full system-wide control (any tab, volume, apps) needs a local Python app instead of a website.</p>
+
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <canvas id="particles"></canvas>
+    <div class="scan"></div>
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+
+    <div class="hud-top">
+      <div class="hud-block"><div class="k">FPS</div><div class="v" id="fpsVal">0</div></div>
+      <div class="hud-block"><div class="k">Gesture</div><div class="v" id="gestureName">—</div></div>
+      <div class="confidence-ring">
+        <svg width="52" height="52" viewBox="0 0 52 52">
+          <circle class="bg" cx="26" cy="26" r="22"></circle>
+          <circle class="fg" id="confRing" cx="26" cy="26" r="22" stroke-dasharray="138" stroke-dashoffset="138"></circle>
+        </svg>
+        <div class="pct" id="confPct">0%</div>
+      </div>
+    </div>
+
+    <button class="icon-btn sound-toggle active" id="soundBtn">🔊</button>
+
+    <div class="gesture-banner" id="banner">Awaiting gesture…</div>
+
+    <div class="start-overlay" id="startOverlay">
+      <button id="startBtn">Enable Camera</button>
+    </div>
+    <div class="estop-overlay" id="estopOverlay">
+      <h2>⛔ EMERGENCY STOP ENGAGED</h2>
+      <p style="color:var(--muted); font-size:12px; max-width:300px;">Open palm held for 3s straight. Detection paused.</p>
+      <button id="resumeBtn">Resume Detection</button>
+    </div>
+  </div>
+
+  <div class="panel-row">
+    <div class="stat"><div class="label">Tabs Opened</div><div class="value" id="openCount">0</div></div>
+    <div class="stat"><div class="label">Tabs Closed</div><div class="value" id="closeCount">0</div></div>
+    <div class="stat"><div class="label">Switches</div><div class="value" id="switchCount">0</div></div>
+    <div class="stat"><div class="label">Accuracy</div><div class="value" id="avgConf">0%</div></div>
+  </div>
+
+  <div class="gesture-guide">
+    <div class="gcard"><span class="emoji">✋</span><b>Open Palm</b>New tab</div>
+    <div class="gcard"><span class="emoji">✊</span><b>Fist</b>Close tab</div>
+    <div class="gcard"><span class="emoji">☝️</span><b>1 Finger</b>Scroll up</div>
+    <div class="gcard"><span class="emoji">✌️</span><b>2 Fingers</b>Scroll down</div>
+    <div class="gcard"><span class="emoji">🤟</span><b>3 Fingers</b>Switch tab</div>
+  </div>
+
+  <div class="log">
+    <div class="label">Action History</div>
+    <div id="logList"></div>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+<script>
+const video = document.getElementById('video');
+const canvas = document.getElementById('overlay');
+const ctx = canvas.getContext('2d');
+const particleCanvas = document.getElementById('particles');
+const pctx = particleCanvas.getContext('2d');
+const stage = document.getElementById('stage');
+const startOverlay = document.getElementById('startOverlay');
+const startBtn = document.getElementById('startBtn');
+const estopOverlay = document.getElementById('estopOverlay');
+const resumeBtn = document.getElementById('resumeBtn');
+const banner = document.getElementById('banner');
+const gestureName = document.getElementById('gestureName');
+const fpsVal = document.getElementById('fpsVal');
+const confPct = document.getElementById('confPct');
+const confRing = document.getElementById('confRing');
+const openCountEl = document.getElementById('openCount');
+const closeCountEl = document.getElementById('closeCount');
+const switchCountEl = document.getElementById('switchCount');
+const avgConfEl = document.getElementById('avgConf');
+const logList = document.getElementById('logList');
+const soundBtn = document.getElementById('soundBtn');
+
+let openTabs = [];
+let activeTabIndex = -1;
+let counts = { open:0, close:0, switch:0 };
+let confSamples = [];
+let soundOn = true;
+let paused = false;
+
+let lastActionTime = 0;
+const COOLDOWN_MS = 1500;
+let stableGesture = null;
+let stableFrames = 0;
+const STABLE_THRESHOLD = 6;
+let lastScrollTick = 0;
+let openHoldStart = null;
+
+// ---- FPS ----
+let frameTimes = [];
+function tickFPS(){
+  const now = performance.now();
+  frameTimes.push(now);
+  frameTimes = frameTimes.filter(t => now - t < 1000);
+  fpsVal.textContent = frameTimes.length;
+}
+
+// ---- Sound ----
+let audioCtx = null;
+function beep(freq, duration, type='sine', gain=0.15){
+  if(!soundOn) return;
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.frequency.value = freq;
+  osc.type = type;
+  g.gain.value = gain;
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start();
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.stop(audioCtx.currentTime + duration);
+}
+soundBtn.addEventListener('click', ()=>{
+  soundOn = !soundOn;
+  soundBtn.classList.toggle('active', soundOn);
+  soundBtn.textContent = soundOn ? '🔊' : '🔇';
+});
+
+// ---- Log ----
+function log(msg, cls){
+  const line = document.createElement('div');
+  line.className = 'log-line ' + (cls || '');
+  const t = new Date().toLocaleTimeString();
+  line.textContent = `[${t}] ${msg}`;
+  logList.prepend(line);
+  while(logList.children.length > 40) logList.removeChild(logList.lastChild);
+}
+
+function setBanner(text, cls){
+  banner.textContent = text;
+  banner.className = 'gesture-banner' + (cls ? ' ' + cls : '');
+}
+
+// ---- Particles ----
+let particles = [];
+function burstParticles(cx, cy, color){
+  for(let i=0;i<28;i++){
+    const angle = Math.random()*Math.PI*2;
+    const speed = 2 + Math.random()*4;
+    particles.push({
+      x:cx, y:cy,
+      vx:Math.cos(angle)*speed, vy:Math.sin(angle)*speed,
+      life:1, color
+    });
+  }
+}
+function updateParticles(){
+  particleCanvas.width = canvas.width;
+  particleCanvas.height = canvas.height;
+  pctx.clearRect(0,0,particleCanvas.width, particleCanvas.height);
+  particles.forEach(p=>{
+    p.x += p.vx; p.y += p.vy; p.vy += 0.06; p.life -= 0.025;
+  });
+  particles = particles.filter(p=>p.life>0);
+  particles.forEach(p=>{
+    pctx.globalAlpha = Math.max(p.life,0);
+    pctx.fillStyle = p.color;
+    pctx.beginPath();
+    pctx.arc(p.x, p.y, 3, 0, Math.PI*2);
+    pctx.fill();
+  });
+  pctx.globalAlpha = 1;
+}
+
+function flashClose(){
+  stage.classList.add('flash-close');
+  setTimeout(()=>stage.classList.remove('flash-close'), 500);
+}
+
+// ---- Finger counting ----
+function countFingers(landmarks){
+  const tips = [8, 12, 16, 20];
+  const pips = [6, 10, 14, 18];
+  let count = 0;
+  for(let i=0;i<4;i++){
+    if(landmarks[tips[i]].y < landmarks[pips[i]].y - 0.02) count++;
+  }
+  const thumbTip = landmarks[4], thumbIp = landmarks[3], indexMcp = landmarks[5];
+  const dTip = Math.hypot(thumbTip.x-indexMcp.x, thumbTip.y-indexMcp.y);
+  const dIp = Math.hypot(thumbIp.x-indexMcp.x, thumbIp.y-indexMcp.y);
+  if(dTip > dIp + 0.02) count++;
+  return count;
+}
+
+function updateConfidenceRing(pct){
+  const circumference = 138;
+  const offset = circumference - (pct/100)*circumference;
+  confRing.style.strokeDashoffset = offset;
+  confPct.textContent = Math.round(pct) + '%';
+  confSamples.push(pct);
+  if(confSamples.length > 60) confSamples.shift();
+  const avg = confSamples.reduce((a,b)=>a+b,0)/confSamples.length;
+  avgConfEl.textContent = Math.round(avg) + '%';
+}
+
+function triggerEmergencyStop(){
+  paused = true;
+  estopOverlay.classList.add('show');
+  beep(180, 0.4, 'square', 0.2);
+  log('EMERGENCY STOP triggered (palm held 3s)', 'close');
+}
+resumeBtn.addEventListener('click', ()=>{
+  paused = false;
+  openHoldStart = null;
+  estopOverlay.classList.remove('show');
+  log('Detection resumed');
+});
+
+function handleGesture(fingerCount, confidencePct, landmarks){
+  let gesture = 'none';
+  if(fingerCount === 5) gesture = 'open';
+  else if(fingerCount === 0) gesture = 'fist';
+  else if(fingerCount === 1) gesture = 'scrollup';
+  else if(fingerCount === 2) gesture = 'scrolldown';
+  else if(fingerCount === 3) gesture = 'switch';
+
+  const labels = {
+    open:'OPEN PALM', fist:'FIST', scrollup:'1 FINGER', scrolldown:'2 FINGERS', switch:'3 FINGERS', none:'—'
+  };
+  gestureName.textContent = labels[gesture];
+
+  // emergency stop: continuous open palm hold for 3s
+  if(gesture === 'open'){
+    if(openHoldStart === null) openHoldStart = performance.now();
+    else if(performance.now() - openHoldStart > 3000){
+      triggerEmergencyStop();
+      openHoldStart = null;
+      return;
+    }
+  } else {
+    openHoldStart = null;
+  }
+
+  if(gesture === stableGesture && gesture !== 'none') stableFrames++;
+  else { stableGesture = gesture; stableFrames = 0; }
+
+  const now = performance.now();
+
+  // continuous scroll actions
+  if((gesture === 'scrollup' || gesture === 'scrolldown') && stableFrames >= STABLE_THRESHOLD){
+    if(now - lastScrollTick > 40){
+      lastScrollTick = now;
+      window.scrollBy(0, gesture === 'scrollup' ? -18 : 18);
+      setBanner(gesture === 'scrollup' ? '▲ Scrolling up' : '▼ Scrolling down', 'pulse-amber');
+    }
+    return;
+  }
+
+  // discrete one-shot actions
+  if(stableFrames === STABLE_THRESHOLD && (now - lastActionTime) > COOLDOWN_MS){
+    lastActionTime = now;
+
+    if(gesture === 'open'){
+      const win = window.open('about:blank', '_blank');
+      if(win){
+        openTabs.push(win);
+        activeTabIndex = openTabs.length - 1;
+        counts.open++;
+        openCountEl.textContent = counts.open;
+        log('Opened new tab (#' + counts.open + ')', 'open');
+        setBanner('✋ New tab opened', 'pulse-green');
+        beep(880, 0.15, 'sine', 0.15);
+        burstParticles(canvas.width/2, canvas.height/2, '#5cffa0');
+      } else {
+        log('Pop-up blocked — allow pop-ups for this page', 'close');
+        setBanner('⚠ Pop-up blocked', 'pulse-red');
+      }
+    } else if(gesture === 'fist'){
+      const last = openTabs.pop();
+      if(last && !last.closed){
+        last.close();
+        counts.close++;
+        closeCountEl.textContent = counts.close;
+        log('Closed last opened tab (#' + counts.close + ')', 'close');
+        setBanner('✊ Tab closed', 'pulse-red');
+        beep(220, 0.2, 'square', 0.15);
+        flashClose();
+      } else {
+        log('No script-opened tab left to close', 'close');
+        setBanner('No tab to close', 'pulse-red');
+      }
+    } else if(gesture === 'switch'){
+      const openOnes = openTabs.filter(t=>!t.closed);
+      if(openOnes.length > 0){
+        activeTabIndex = (activeTabIndex + 1) % openOnes.length;
+        openOnes[activeTabIndex].focus();
+        counts.switch++;
+        switchCountEl.textContent = counts.switch;
+        log('Switched focus to tab #' + (activeTabIndex+1), 'switch');
+        setBanner('🤟 Switched to tab ' + (activeTabIndex+1));
+        beep(500, 0.1, 'triangle', 0.12);
+      } else {
+        log('No script-opened tabs to switch between', 'switch');
+        setBanner('No tabs to switch');
+      }
+    }
+  }
+
+  if(gesture === 'none'){
+    setBanner('Awaiting gesture…');
+  }
+}
+
+function onResults(results){
+  tickFPS();
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.save();
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if(!paused && results.multiHandLandmarks && results.multiHandLandmarks.length > 0){
+    const landmarks = results.multiHandLandmarks[0];
+    const confidence = (results.multiHandedness && results.multiHandedness[0]) ? results.multiHandedness[0].score*100 : 90;
+
+    ctx.shadowColor = '#3fe3c9';
+    ctx.shadowBlur = 8;
+    drawConnectors(ctx, landmarks, Hands.HAND_CONNECTIONS, {color:'#3fe3c9', lineWidth:2});
+    ctx.shadowBlur = 4;
+    drawLandmarks(ctx, landmarks, {color:'#ffb454', lineWidth:1, radius:3});
+    ctx.shadowBlur = 0;
+
+    const fingerCount = countFingers(landmarks);
+    updateConfidenceRing(confidence);
+    handleGesture(fingerCount, confidence, landmarks);
+  } else if(!paused){
+    gestureName.textContent = '—';
+    stableGesture = null; stableFrames = 0; openHoldStart = null;
+    updateConfidenceRing(0);
+    setBanner('Awaiting gesture…');
+  }
+  updateParticles();
+  ctx.restore();
+}
+
+const hands = new Hands({locateFile:(file)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+hands.setOptions({ maxNumHands:1, modelComplexity:1, minDetectionConfidence:0.6, minTrackingConfidence:0.6 });
+hands.onResults(onResults);
+
+startBtn.addEventListener('click', async ()=>{
+  startBtn.disabled = true;
+  startBtn.textContent = 'Starting…';
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
+    video.srcObject = stream;
+    await video.play();
+    startOverlay.style.display = 'none';
+    log('Camera started');
+
+    const camera = new Camera(video, {
+      onFrame: async ()=>{ await hands.send({image:video}); },
+      width:640, height:480
+    });
+    camera.start();
+  } catch(err){
+    startBtn.disabled = false;
+    startBtn.textContent = 'Enable Camera';
+    log('Camera error: ' + err.message, 'close');
+  }
+});
+</script>
+</body>
+</html>
